@@ -71,8 +71,33 @@ fn ignore() {
 #[test]
 fn rel() {
     assert_approx_eq!(1.0, 1.001).rel(0.01);
+    assert_approx_ne!(1.0, -1.0).rel(1.999);
     assert_approx_eq!(1.0, -1.0).rel(2.0);
     assert_approx_eq!(0.0, 0.00001).rel(1.0);
+
+    assert_approx_ne!(-f32::MAX, f32::MAX).rel(1.0);
+    assert_approx_ne!(-f32::MAX, f32::MAX).rel(1.5);
+    assert_approx_ne!(-f32::MAX, f32::MAX).rel(1.999);
+    assert_approx_eq!(-f32::MAX, f32::MAX).rel(2.0); // 2 and above: equal
+    assert_approx_eq!(-f32::MAX, f32::MAX).rel(20.0);
+    assert_approx_eq!(-f32::MAX, f32::MAX).rel(2_000_000.0);
+    assert_approx_eq!(-f32::MAX, f32::MAX).rel(f32::MAX);
+
+    assert_approx_ne!(-f64::MAX, f64::MAX).rel(1.999);
+    assert_approx_eq!(-f64::MAX, f64::MAX).rel(2.0);
+    assert_approx_eq!(-f64::MAX, f64::MAX).rel(200.0);
+    assert_approx_eq!(-f64::MAX, f64::MAX).rel(f64::MAX);
+    assert_approx_eq!(-f64::MAX, f64::MAX).rel(f64::INFINITY);
+
+    // A tolerance one ULP below the exact threshold must not be rounded up to the threshold.
+    let almost_two = f32::from_bits(2.0_f32.to_bits() - 1);
+    assert_approx_ne!(-f32::MAX, f32::MAX).rel(almost_two);
+    let almost_two = f64::from_bits(2.0_f64.to_bits() - 1);
+    assert_approx_ne!(-f64::MAX, f64::MAX).rel(almost_two);
+
+    // Exactly equal values are equal even for an infinite tolerance.
+    assert_approx_eq!(f32::MAX, f32::MAX).rel(f32::INFINITY);
+    assert_approx_eq!(0.0_f32, -0.0_f32).rel(f32::INFINITY);
 }
 
 #[test]
@@ -114,59 +139,65 @@ fn nan() {
     assert_approx_ne!(f32::NAN, f32::NAN).abs(0.0);
     assert_approx_ne!(f32::NAN, f32::NAN).rel(0.0);
     assert_approx_ne!(f32::NAN, f32::NAN).ulps(0);
-    assert_approx_ne!(f32::NAN, f32::NAN).abs(1.0);
-    assert_approx_ne!(f32::NAN, f32::NAN).rel(1.0);
-    assert_approx_ne!(f32::NAN, f32::NAN).ulps(100);
+    assert_approx_ne!(f32::NAN, f32::NAN).abs(4.0);
+    assert_approx_ne!(f32::NAN, f32::NAN).rel(4.0);
+    assert_approx_ne!(f32::NAN, f32::NAN).ulps(400);
+    assert_approx_ne!(f32::NAN, f32::NAN).abs(f32::INFINITY);
+    assert_approx_ne!(f32::NAN, f32::NAN).rel(f32::INFINITY);
+    assert_approx_ne!(f32::NAN, f32::NAN).ulps(u32::MAX);
 
     assert_approx_ne!(f32::NAN, 0.0).abs(0.0);
     assert_approx_ne!(f32::NAN, 0.0).rel(0.0);
     assert_approx_ne!(f32::NAN, 0.0).ulps(0);
-    assert_approx_ne!(f32::NAN, 0.0).abs(1.0);
-    assert_approx_ne!(f32::NAN, 0.0).rel(1.0);
-    assert_approx_ne!(f32::NAN, 0.0).ulps(100);
+    assert_approx_ne!(f32::NAN, 0.0).abs(4.0);
+    assert_approx_ne!(f32::NAN, 0.0).rel(4.0);
+    assert_approx_ne!(f32::NAN, 0.0).ulps(400);
+    assert_approx_ne!(f32::NAN, 0.0).abs(f32::INFINITY);
+    assert_approx_ne!(f32::NAN, 0.0).rel(f32::INFINITY);
+    assert_approx_ne!(f32::NAN, 0.0).ulps(u32::MAX);
 }
 
 #[test]
 fn inf() {
+    // Same-sign infinities are always equal.
     assert_approx_eq!(f32::INFINITY, f32::INFINITY).abs(0.0);
     assert_approx_eq!(f32::INFINITY, f32::INFINITY).rel(0.0);
     assert_approx_eq!(f32::INFINITY, f32::INFINITY).ulps(0);
-    assert_approx_ne!(f32::INFINITY, f32::MAX).abs(10000.0);
-    assert_approx_ne!(f32::INFINITY, f32::MAX).abs(f32::MAX);
-    assert_approx_eq!(f32::INFINITY, f32::MAX).rel(10000.0);
-    assert_approx_ne!(f32::MAX, f32::INFINITY).abs(f32::MAX);
-    assert_approx_eq!(f32::MAX, f32::INFINITY).abs(f32::INFINITY);
-    assert_approx_eq!(f32::MAX, f32::INFINITY).rel(f32::MAX);
-    assert_approx_eq!(f32::MAX, f32::INFINITY).rel(f32::INFINITY);
+    assert_approx_eq!(-f32::INFINITY, -f32::INFINITY).abs(0.0);
+    assert_approx_eq!(-f32::INFINITY, -f32::INFINITY).rel(0.0);
+    assert_approx_eq!(-f32::INFINITY, -f32::INFINITY).ulps(0);
 
-    // `f32::MAX * 1.000001 == inf`.
+    // For absolute comparisons, opposing-sign infinities are only equal with an infinite tolerance
+    assert_approx_ne!(f32::INFINITY, -f32::INFINITY).abs(f32::MAX);
+    assert_approx_ne!(-f32::INFINITY, f32::INFINITY).abs(f32::MAX);
+    assert_approx_eq!(f32::INFINITY, -f32::INFINITY).abs(f32::INFINITY);
+    assert_approx_eq!(-f32::INFINITY, f32::INFINITY).abs(f32::INFINITY);
+
+    // `MAX` and `INFINITY` are infinitely far apart.
+    assert_approx_ne!(f32::INFINITY, f32::MAX).abs(f32::MAX);
+    assert_approx_ne!(f32::MAX, f32::INFINITY).abs(f32::MAX);
+    assert_approx_eq!(f32::INFINITY, f32::MAX).abs(f32::INFINITY);
+    assert_approx_eq!(f32::MAX, f32::INFINITY).abs(f32::INFINITY);
+
     // `MAX` and `INFINITY` are exactly one ULP apart.
     assert_approx_ne!(f32::MAX, f32::INFINITY).ulps(0);
     assert_approx_eq!(f32::MAX, f32::INFINITY).ulps(1);
     assert_approx_eq!(f32::MAX, f32::INFINITY).ulps(u32::MAX);
 
-    assert_approx_eq!(f64::INFINITY, f64::INFINITY).abs(0.0);
-    assert_approx_eq!(f64::INFINITY, f64::INFINITY).rel(0.0);
-    assert_approx_eq!(f64::INFINITY, f64::INFINITY).ulps(0);
-    assert_approx_ne!(f64::INFINITY, f64::MAX).abs(10000.0);
-    assert_approx_eq!(f64::INFINITY, f64::MAX).rel(10000.0);
-    assert_approx_ne!(f64::MAX, f64::INFINITY).abs(f64::MAX);
-    assert_approx_eq!(f64::MAX, f64::INFINITY).abs(f64::INFINITY);
-    assert_approx_eq!(-f64::MAX, f64::INFINITY).abs(f64::INFINITY);
-    assert_approx_eq!(f64::MAX, -f64::INFINITY).abs(f64::INFINITY);
-    assert_approx_eq!(-f64::MAX, -f64::INFINITY).abs(f64::INFINITY);
+    // `MAX` and `INFINITY` have a relative difference of 1.0.
+    assert_approx_ne!(f32::MAX, f32::INFINITY).rel(0.01);
+    assert_approx_ne!(f32::MAX, f32::INFINITY).rel(0.999);
+    assert_approx_ne!(-f32::MAX, -f32::INFINITY).rel(0.999);
+    assert_approx_eq!(f32::MAX, f32::INFINITY).rel(1.0);
+    assert_approx_eq!(-f32::MAX, -f32::INFINITY).rel(1.0);
+    assert_approx_eq!(f32::MAX, f32::INFINITY).rel(2.0);
+    assert_approx_eq!(-f32::MAX, -f32::INFINITY).rel(2.0);
 
-    assert_approx_eq!(-f64::INFINITY, f64::INFINITY).abs(f64::INFINITY);
-    assert_approx_eq!(f64::INFINITY, -f64::INFINITY).abs(f64::INFINITY);
-
-    assert_approx_eq!(-f64::INFINITY, f64::INFINITY).rel(f64::INFINITY);
-    assert_approx_eq!(f64::INFINITY, -f64::INFINITY).rel(f64::INFINITY);
-
-    assert_approx_eq!(f64::MAX, f64::INFINITY).rel(f64::MAX);
-    assert_approx_eq!(f64::MAX, f64::INFINITY).rel(f64::INFINITY);
-    assert_approx_ne!(f64::MAX, f64::INFINITY).ulps(0);
-    assert_approx_eq!(f64::MAX, f64::INFINITY).ulps(1);
-    assert_approx_eq!(f64::MAX, f64::INFINITY).ulps(u32::MAX);
+    // Infinities with opposing signs have a relative difference of 2.0
+    // (just like all other non-zero values with opposing signs)
+    assert_approx_ne!(-f32::INFINITY, f32::INFINITY).rel(1.999);
+    assert_approx_eq!(-f32::INFINITY, f32::INFINITY).rel(2.0);
+    assert_approx_eq!(-f32::INFINITY, f32::INFINITY).rel(f32::INFINITY);
 }
 
 #[test]

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Enhancements
+
+- Properly document the three comparison types in the crate documentation.
+
+### Fixes
+
+- Fix overflows in relative comparisons.
+  - **Note**: This changes the behavior slightly. Numbers that previously (incorrectly) compared
+    equal now no longer do. This only impacts *relative comparisons* with *large values* close to
+    the limit of the underlying number type.
+
 ## v1.0.1
 
 ### Fixes

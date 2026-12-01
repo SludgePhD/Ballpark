@@ -4,6 +4,46 @@
 //! floating-point numbers for *approximate equality* in the presence of rounding and measurement
 //! errors.
 //!
+//! # Assertions
+//!
+//! One of the most common use cases of this crate is to assert that two values are *almost equal*,
+//! up to some tolerance value.
+//! This can be done via the [`assert_approx_eq!`] and [`assert_approx_ne!`] macros, which work
+//! similarly to [`assert_eq!`] and [`assert_ne!`], respectively.
+//!
+//! ```
+//! use ballpark::assert_approx_eq;
+//!
+//! // Basic usage:
+//! let a = 10.0;
+//! let b = 1.0 / (1.0 / a);
+//! assert_approx_eq!(a, b);
+//!
+//! // Like `assert_eq!`, it supports a custom panic message:
+//! assert_approx_eq!(a, b, "taking the inverse of {} twice should give the same result", a);
+//! ```
+//!
+//! Unlike [`assert_eq!`] and [`assert_ne!`], which evaluate to `()`, the assertion macros in
+//! *ballpark* return an [`Assertion`] object that can be used to set custom comparison thresholds:
+//!
+//! ```
+//! use ballpark::{assert_approx_eq, assert_approx_ne};
+//!
+//! // These values are too far apart for the default comparison to consider them equal:
+//! let a = 10.0;
+//! let b = 10.1;
+//!
+//! assert_approx_ne!(a, b);
+//!
+//! // The values are less than 0.25 apart, so an *absolute difference* comparison with a tolerance
+//! // of 0.25 will treat them as equal:
+//! assert_approx_eq!(a, b).abs(0.25);
+//!
+//! // They are also within 1% of each other, so a relative comparison with a tolerance of 0.01
+//! // also treats them as equal:
+//! assert_approx_eq!(a, b).rel(0.01);
+//! ```
+//!
 //! # Comparisons
 //!
 //! The [`approx_eq`] function can be used to compare two values for *approximate equality*.
@@ -28,45 +68,95 @@
 //! If none of these methods are used to customize the comparison, a *default comparison* is
 //! performed, which is a [`Comparison::ulps`] comparison with a tolerance of 4 ULPs.
 //!
-//! # Assertions
+//! # Types of Comparisons
 //!
-//! One of the most common use cases of this crate is to assert that two values are *almost equal*,
-//! up to some tolerance value.
-//! This can be done via the [`assert_approx_eq!`] and [`assert_approx_ne!`] macros, which work
-//! similarly to [`assert_eq!`] and [`assert_ne!`], respectively.
+//! This crate supports three types of approximate comparisons:
 //!
-//! ```
-//! use ballpark::assert_approx_eq;
+//! - *Absolute difference*
+//! - *Relative difference*
+//! - *Units in the last place (ULPs)*
 //!
-//! // Basic usage:
-//! let a = 10.0;
-//! let b = 1.0 / (1.0 / a);
-//! assert_approx_eq!(a, b);
+//! ### Absolute Difference
 //!
-//! // Like `assert_eq!`, it supports a custom panic message:
-//! assert_approx_eq!(a, b, "inverting {} twice should give the same result", a);
-//! ```
-//!
-//! Unlike [`assert_eq!`] and [`assert_ne!`], which evaluate to `()`, the assertion macros in
-//! *ballpark* return an [`Assertion`] object that can be used to set custom comparison thresholds:
+//! [`Assertion::abs`] and [`Comparison::abs`] compare the **absolute difference** between the
+//! compared values against the given tolerance value.
 //!
 //! ```
 //! use ballpark::{assert_approx_eq, assert_approx_ne};
 //!
-//! // These values are too far away for the default comparison to consider them equal:
-//! let a = 10.0;
-//! let b = 10.1;
+//! // These are all 1.0 apart:
+//! assert_approx_eq!(0.0, 1.0).abs(1.0);
+//! assert_approx_eq!(0.0, -1.0).abs(1.0);
+//! assert_approx_eq!(-0.5, 0.5).abs(1.0);
 //!
-//! assert_approx_ne!(a, b);
-//!
-//! // The values are less than 0.25 apart, so an *absolute difference* comparison with a tolerance
-//! // of 0.25 will treat them as equal:
-//! assert_approx_eq!(a, b).abs(0.25);
-//!
-//! // They are also within 1% of each other, so a relative comparison with a tolerance of 0.01
-//! // also treats them as equal:
-//! assert_approx_eq!(a, b).rel(0.01);
+//! // An infinite absolute tolerance considers all values equal (except NaN):
+//! assert_approx_eq!(-f64::MAX, f64::MAX).abs(f64::INFINITY);
+//! assert_approx_eq!(-f64::INFINITY, f64::INFINITY).abs(f64::INFINITY);
+//! assert_approx_ne!(f64::NAN, f64::NAN).abs(f64::INFINITY);
 //! ```
+//!
+//! This type of comparison is useful for values close to zero, where the other comparison types
+//! struggle.
+//! It is also the simplest type of comparison.
+//!
+//! ### Relative Difference
+//!
+//! [`Assertion::rel`] and [`Comparison::rel`] compare the **relative differences** between the
+//! values against the tolerance value.
+//!
+//! A relative tolerance value of `0.01` means that a difference of up to 1% (of the larger value)
+//! is tolerated.
+//!
+//! ```
+//! use ballpark::{assert_approx_eq, assert_approx_ne};
+//!
+//! // These are all less than 1% apart:
+//! assert_approx_eq!(100.0, 101.0).rel(0.01);
+//! assert_approx_eq!(10.0, 10.1).rel(0.01);
+//! assert_approx_eq!(1.0, 1.01).rel(0.01);
+//!
+//! // `x == -x` for tolerances >= 2.0 (200%) (unless x is 0.0)
+//! assert_approx_ne!(-5.0, 5.0).rel(1.999);
+//! assert_approx_eq!(-5.0, 5.0).rel(2.0);
+//!
+//! // Infinity has a relative difference of 1.0 to all finite values...
+//! assert_approx_ne!(-f32::MAX, f32::INFINITY).rel(0.999);
+//! assert_approx_eq!(-f32::MAX, f32::INFINITY).rel(1.0);
+//! // ...and a relative difference of 2.0 to the infinity with opposing sign.
+//! assert_approx_ne!(-f32::INFINITY, f32::INFINITY).rel(1.999);
+//! assert_approx_eq!(-f32::INFINITY, f32::INFINITY).rel(2.0);
+//! ```
+//!
+//! Relative comparisons are a good choice for values that are not very close to zero, and where
+//! human legibility is important, as a percentage-based comparison is fairly easy to understand.
+//! Typically, relative tolerance values are chosen between 0 and 0.1 (10%).
+//! Larger values are best avoided, as they can treat very large ranges of values equal.
+//!
+//! ### Units in the Last Place (ULPs)
+//!
+//! [`Assertion::ulps`] and [`Comparison::ulps`] compare the *number* of floating-point
+//! values between the compared values against the (integer-valued) tolerance.
+//!
+//! This type of comparison is [unique to floating-point values][ulpwiki].
+//!
+//! Like a relative comparison, a ULP comparison will scale with the magnitude of the compared
+//! values: there are fewer floats between 100.0 and 101.0 than there are between 1.0 and 2.0.
+//!
+//! ```
+//! use ballpark::{assert_approx_eq, assert_approx_ne};
+//!
+//! // The machine epsilon is defined to be 1 ULP larger than 1.0:
+//! assert_approx_eq!(1.0, 1.0 + f64::EPSILON).ulps(1);
+//! assert_approx_eq!(0.1 + 0.2, 0.3).ulps(1);
+//!
+//! // `MAX` and `INFINITY` are 1 ULP apart
+//! assert_approx_eq!(f64::MAX, f64::INFINITY).ulps(1);
+//! ```
+//!
+//! The ULP-based comparison is used as the **default comparison** in this library (with a tolerance
+//! of 4 ULPs), when no other comparison type is requested.
+//!
+//! [ulpwiki]: https://en.wikipedia.org/wiki/Unit_in_the_last_place
 //!
 //! # Custom Types
 //!

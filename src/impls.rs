@@ -16,8 +16,9 @@ macro_rules! base_impls {
                     // Ensure that `nan != X` and `X != nan`.
                     return false;
                 }
-                if !self.is_finite() && !other.is_finite() && self == other {
-                    // Ensure that `inf == inf` and `-inf == -inf`.
+                if self == other {
+                    // Exactly equal values are always equal, for any tolerance.
+                    // This covers `+0.0` vs. `-0.0` and equal infinities.
                     return true;
                 }
 
@@ -32,17 +33,52 @@ macro_rules! base_impls {
                     // Ensure that `nan != X` and `X != nan`.
                     return false;
                 }
-                if !self.is_finite() && !other.is_finite() && self == other {
-                    // Ensure that `inf == inf` and `-inf == -inf`.
+                if self == other {
+                    // Exactly equal values are always equal, for any tolerance.
+                    // This covers `+0.0` vs. `-0.0` and equal infinities.
                     return true;
                 }
+                if self.is_infinite() || other.is_infinite() {
+                    // If one of the inputs is +inf/-inf, the desired absolute tolerance becomes
+                    // `rel_tolerance * inf = inf`, which would normally compare equal with everything.
+                    // However, we interpret this as follows:
+                    // - `rel_tolerance >= 1.0` compares equal to all finite values
+                    // - `rel_tolerance >= 2.0` compares equal to everything (treated as infinite)
+                    // This results in some nice properties:
+                    // - `x == -x` iff `rel_tolerance >= 2.0` (unless `x == 0.0`)
+                    // - MAX and INFINITY are distinguishable with any type of comparison
+                    //   (abs. diff. of infinity, rel. diff. of 1.0, ULP diff. of 1)
+                    if self.is_infinite() && other.is_infinite() {
+                        return rel_tolerance >= 2.0;
+                    } else {
+                        return rel_tolerance >= 1.0;
+                    }
+                }
 
-                let abs_diff = (self - other).abs();
                 let abs_self = self.abs();
                 let abs_other = other.abs();
                 let largest = Self::max(abs_self, abs_other);
+                let smallest = Self::min(abs_self, abs_other);
 
-                abs_diff <= largest * rel_tolerance
+                // The naive formula is `|self - other| <= largest * rel_tolerance`,
+                // which overflows to `inf` for large values on either side.
+                //
+                // Rearranging the inequality keeps both sides finite (or lets them overflow to
+                // infinity in a direction that preserves the result).
+                if self.is_sign_negative() == other.is_sign_negative() {
+                    // The signs are equal, so `|self - other|` is `largest - smallest`, which
+                    // cannot overflow.
+                    (largest - smallest) <= largest * rel_tolerance
+                } else {
+                    // The signs differ, so `|self - other|` is `largest + smallest`:
+                    //
+                    //     largest + smallest <= largest * rel_tolerance
+                    // <=> smallest <= largest * (rel_tolerance - 1)
+                    //
+                    // If the product overflows, it is infinite, which gives the correct result
+                    // because it is then larger than any finite `smallest`.
+                    smallest <= largest * (rel_tolerance - 1.0)
+                }
             }
 
             #[allow(irrefutable_let_patterns)]
