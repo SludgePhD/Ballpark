@@ -924,6 +924,10 @@ macro_rules! assert_approx_ne {
 ///
 /// This macro functions identically to [`assert_approx_eq!`], except the assertion is only checked
 /// when debug assertions are enabled.
+///
+/// **Note**: Unlike [`debug_assert_eq!`] from the standard library, this macro will currently
+/// *always* evaluate its arguments, even when building without `debug_assertions`.
+/// This is due to current limitations in Rust regarding the lifetimes of temporaries.
 #[macro_export]
 macro_rules! debug_assert_approx_eq {
     ($lhs:expr, $rhs:expr $(,)?) => {
@@ -952,6 +956,10 @@ macro_rules! debug_assert_approx_eq {
 ///
 /// This macro functions identically to [`assert_approx_ne!`], except the assertion is only checked
 /// when debug assertions are enabled.
+///
+/// **Note**: Unlike [`debug_assert_ne!`] from the standard library, this macro will currently
+/// *always* evaluate its arguments, even when building without `debug_assertions`.
+/// This is due to current limitations in Rust regarding the lifetimes of temporaries.
 #[macro_export]
 macro_rules! debug_assert_approx_ne {
     ($lhs:expr, $rhs:expr $(,)?) => {

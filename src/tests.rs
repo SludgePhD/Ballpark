@@ -1,3 +1,5 @@
+use core::sync::atomic::{AtomicU32, Ordering};
+
 use crate::{assert_approx_eq, assert_approx_ne, debug_assert_approx_eq, debug_assert_approx_ne};
 
 #[test]
@@ -52,6 +54,20 @@ fn debug_fail_ne() {
 #[cfg_attr(debug_assertions, should_panic(expected = "my message 123"))]
 fn debug_fail_ne_msg() {
     debug_assert_approx_ne!(1.0, 1.0, "my message {}", 123,);
+}
+
+/// Tests for the (undesirable) fact that the `debug_*` macros currently *always*
+/// have to evaluate their arguments, unlike `debug_assert_eq!` from libstd.
+#[test]
+fn debug_side_effects() {
+    static COUNT: AtomicU32 = AtomicU32::new(0);
+    fn side_effect<T>(t: T) -> T {
+        COUNT.fetch_add(1, Ordering::Relaxed);
+        t
+    }
+
+    debug_assert_approx_eq!(side_effect(1.001), side_effect(1.0)).rel(0.01);
+    assert_eq!(COUNT.load(Ordering::Relaxed), 2);
 }
 
 #[test]
